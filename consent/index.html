@@ -56,6 +56,7 @@
   color-scheme: dark;
 }
 *,*::before,*::after{box-sizing:inherit}
+[hidden]{display:none !important}
 html{scroll-padding-top:calc(env(safe-area-inset-top,0px) + 76px)}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:18px;line-height:1.55;-webkit-text-size-adjust:100%}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
@@ -194,7 +195,7 @@ footer{margin-top:56px;color:var(--muted);font-size:15px;border-top:1px solid va
   #review > :not(.record){display:none !important}
   body::before{display:none}
   .record > *:last-child{margin-bottom:0}
-  nav.steps, header.top, section.step:not(#review), #review .hint, #record-warn, #review .actions, #review .status, #email-block, footer, .step-head{display:none !important}
+  nav.steps, header.top, section.step:not(#review), #review .hint, #record-warn, #review .actions, #review .status, #pilot-invite, #email-block, footer, .step-head{display:none !important}
   .record{border:0;box-shadow:none;padding:0}
   section.step{margin:0}
 }
@@ -311,6 +312,11 @@ html{scroll-behavior:smooth}
       <button type="button" id="reset" class="quiet">Start over</button>
     </div>
     <p class="status" id="status" role="status" aria-live="polite"></p>
+    <div id="pilot-invite" class="note" hidden style="margin-top:14px">
+      <p style="margin:0 0 6px"><strong>Want to tell us what happened after you used this record?</strong></p>
+      <p style="margin:0 0 6px">A few weeks from now, you can answer a few short questions about whether the care team discussed it and whether anything changed. Joining is optional, and your record and answers in this form are not sent to us.</p>
+      <p style="margin:0"><a href="/consent/pilot/">Learn about the caregiver review</a> · <button type="button" class="quiet" id="pilot-dismiss" style="padding:2px 8px">No thanks</button></p>
+    </div>
 
     <div id="email-block" style="margin-top:28px">
       <h3>Email to the care team</h3>
@@ -678,6 +684,11 @@ html{scroll-behavior:smooth}
     window.claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
   }
   function status(msg){ $("status").textContent = msg; }
+  // Caregiver review invitation. Set to true once the review with a partner organization is open.
+  const PILOT_ON = false;
+  let pilotDismissed = false;
+  function offerPilot(){ if(PILOT_ON && !pilotDismissed) $("pilot-invite").hidden = false; }
+  $("pilot-dismiss").addEventListener("click", () => { pilotDismissed = true; $("pilot-invite").hidden = true; });
 
   function blankDocument(){
     const box = "☐";
@@ -714,14 +725,14 @@ html{scroll-behavior:smooth}
     const name = "caregiver-consent-record-"+(state.fields.start||today())+".html";
     const doc = recordDocument();
     if(downloads){
-      try{ await downloads.save({filename:name, data:doc}); status("Record saved. Open it to print or save as PDF."); }
+      try{ await downloads.save({filename:name, data:doc}); status("Record saved. Open it to print or save as PDF."); offerPilot(); }
       catch(e){ status(e && e.code==="declined" ? "Download canceled." : "Download isn’t available here. Use Print or save as PDF instead."); }
       return;
     }
     try{
       const blob = new Blob([doc],{type:"text/html"}); const url = URL.createObjectURL(blob);
       const a = document.createElement("a"); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000); status("Record downloaded.");
+      setTimeout(() => URL.revokeObjectURL(url), 4000); status("Record downloaded."); offerPilot();
     }catch(e){ status("Download isn’t available here. Use Print or save as PDF instead."); }
   });
 
@@ -731,7 +742,7 @@ html{scroll-behavior:smooth}
 
   $("copy-email").addEventListener("click", async () => {
     const ta = $("email");
-    try{ await navigator.clipboard.writeText(ta.value); status("Email copied."); }
+    try{ await navigator.clipboard.writeText(ta.value); status("Email copied."); offerPilot(); }
     catch(e){ ta.focus(); ta.select(); status("Text selected. Press Copy on your keyboard or menu."); }
   });
 
