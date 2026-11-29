@@ -296,6 +296,15 @@ html{scroll-behavior:smooth}
     <div class="card grid" style="margin-top:14px">
       <div><label class="f" for="coordinator">Who coordinates care <span class="f-note">(name or role, if known)</span></label><input type="text" id="coordinator" placeholder="Discharge planner, case manager, sibling…"></div>
       <div><label class="f" for="backupPerson">Who is backup when I’m unavailable</label><input type="text" id="backupPerson" placeholder="To be named by the care team or family"></div>
+      <div style="grid-column:1/-1">
+        <span class="f" id="covered-l" style="display:block;font-weight:700;margin-bottom:6px">If you’ve filled this out before: since then, when you asked the people named for backup or coverage, did they cover?</span>
+        <div class="yn" role="radiogroup" aria-labelledby="covered-l">
+          <label class="choice agree"><input type="radio" name="covered" value="every"><span>Every time</span></label>
+          <label class="choice limits"><input type="radio" name="covered" value="sometimes"><span>Sometimes</span></label>
+          <label class="choice decline"><input type="radio" name="covered" value="rarely"><span>Rarely or never</span></label>
+          <label class="choice"><input type="radio" name="covered" value="first"><span>This is my first record</span></label>
+        </div>
+      </div>
     </div>
     <p class="hint" style="margin-top:10px">These are roles for others to confirm, not yours. If you don’t know, leave them blank, and the record will ask the care team or family to name someone.</p>
   </section>
@@ -393,7 +402,7 @@ html{scroll-behavior:smooth}
   const $ = id => document.getElementById(id);
   const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-  let state = {fields:{}, tasks:{}, custom:[], cover:{}, overnight:"", oncall:"", setting:"hospital"};
+  let state = {fields:{}, tasks:{}, custom:[], cover:{}, overnight:"", oncall:"", covered:"", setting:"hospital"};
   let noSave = false;
   try{ const raw = localStorage.getItem(KEY); if(raw){ state = Object.assign(state, JSON.parse(raw)); } }catch(e){}
 
@@ -409,12 +418,14 @@ html{scroll-behavior:smooth}
     const el = $(f); el.value = state.fields[f] || "";
     el.addEventListener("input", () => { state.fields[f] = el.value; if(f==="start") state.startAuto = false; save(); refresh(); });
   });
-  ["overnight","oncall"].forEach(name => {
+  ["overnight","oncall","covered"].forEach(name => {
     document.querySelectorAll('input[name="'+name+'"]').forEach(r => {
       r.checked = state[name] === r.value;
       r.addEventListener("change", () => { state[name] = r.value; save(); refresh(); });
     });
   });
+
+  function coveredLabel(){ return {every:"Every time",sometimes:"Sometimes",rarely:"Rarely or never"}[state.covered] || ""; }
 
   const SETTINGS = {
     hospital:{team:'Care team contact <span class="f-note">(case manager or discharge planner email)</span>', ph:"name@hospital.org", gaps:"Anything you declined or haven’t been trained for still needs a plan. Arranging that plan is the care team’s job, not something that falls back on you by default.", intro:"Before discharge planning is finalized, I want to share in writing which care tasks I’m presently open to helping with, and which I’m not. Please add this to the chart and plan around it. I’d welcome a conversation about it, in person if possible, before the plan is finalized.", ask:"Please confirm you received this, and let me know who will arrange the care needs not covered by this record."},
@@ -624,7 +635,7 @@ html{scroll-behavior:smooth}
         '</tbody></table>' : '<p class="tag">Nothing marked yet.</p>') +
       secList("Not selected, so not offered", notSelected(), "") +
       secList("Doesn’t apply", byResp("na"), "") +
-      '<div class="keep"><div class="sec">Coordination and backup still to be confirmed</div><table><tbody><tr><td>Coordinating care</td><td>'+esc(f.coordinator||"To be named")+'</td></tr><tr><td>Backup when I’m unavailable</td><td>'+esc(f.backupPerson||"To be named")+'</td></tr>'+(gapTasks().length ? gapTasks().map(t => '<tr><td>Covering: '+esc(t.name)+'</td><td>'+esc(coverOf(t)||"To be named")+'</td></tr>').join("") : '')+'<tr><td>Reviewing this plan before it expires</td><td>To be named</td></tr></tbody></table></div>' +
+      '<div class="keep"><div class="sec">Coordination and backup still to be confirmed</div><table><tbody><tr><td>Coordinating care</td><td>'+esc(f.coordinator||"To be named")+'</td></tr><tr><td>Backup when I’m unavailable</td><td>'+esc(f.backupPerson||"To be named")+'</td></tr>'+(coveredLabel() ? '<tr><td>Since the last record, named backup covered when asked</td><td>'+esc(coveredLabel())+'</td></tr>' : '')+(gapTasks().length ? gapTasks().map(t => '<tr><td>Covering: '+esc(t.name)+'</td><td>'+esc(coverOf(t)||"To be named")+'</td></tr>').join("") : '')+'<tr><td>Reviewing this plan before it expires</td><td>To be named</td></tr></tbody></table></div>' +
       (av.length ? '<div class="sec">Time and availability</div><table><tbody>'+av.map(([k,v]) => '<tr><td>'+esc(k)+'</td><td>'+esc(v)+'</td></tr>').join("")+'</tbody></table>' : '') +
       (conflictLines().length ? '<div class="keep"><div class="sec">To confirm with the caregiver</div><ul style="margin:0 0 12px;padding-left:20px">'+conflictLines().map(c => '<li>'+esc(c)+'</li>').join("")+'</ul></div>' : '') +
       (f.conditions ? '<div class="sec">Conditions and support needed</div><p>'+esc(f.conditions)+'</p>' : '') +
@@ -646,7 +657,7 @@ html{scroll-behavior:smooth}
     if(groups.untrained.length){ lines.push("I have not been trained for (training or another provider is needed):"); withNote(groups.untrained).forEach(t => lines.push("  - "+t.name)); lines.push(""); }
     if(groups.agree.length){ lines.push("I’m open to helping with:"); groups.agree.forEach(t => lines.push("  - "+t.name)); lines.push(""); }
     if(groups.limits.length){ lines.push("I’m open to helping, with these limits:"); groups.limits.forEach(t => lines.push("  - "+t.name+(state.tasks[t.id].limits?" ("+state.tasks[t.id].limits+")":" (limits not stated)"))); lines.push(""); }
-    lines.push("Coordination and backup still to be confirmed:"); lines.push("  - Coordinating care: "+(f.coordinator||"to be named")); lines.push("  - Backup when I’m unavailable: "+(f.backupPerson||"to be named")); gapTasks().forEach(t => lines.push("  - Covering "+t.name+": "+(coverOf(t)||"to be named"))); lines.push("  - Reviewing this plan before it expires: to be named"); lines.push("");
+    lines.push("Coordination and backup still to be confirmed:"); lines.push("  - Coordinating care: "+(f.coordinator||"to be named")); lines.push("  - Backup when I’m unavailable: "+(f.backupPerson||"to be named")); if(coveredLabel()) lines.push("  - Since the last record, named backup covered when asked: "+coveredLabel().toLowerCase()); gapTasks().forEach(t => lines.push("  - Covering "+t.name+": "+(coverOf(t)||"to be named"))); lines.push("  - Reviewing this plan before it expires: to be named"); lines.push("");
     const unl = notAgreed();
     const ns = notSelected(), na = byResp("na");
     if(ns.length){ lines.push("Not selected, so not offered:"); lines.push("  "+ns.map(t => t.name).join(", ")); lines.push(""); }
@@ -749,9 +760,9 @@ html{scroll-behavior:smooth}
   $("reset").addEventListener("click", () => {
     if(!confirm("Clear everything on this device and start over?")) return;
     try{ localStorage.removeItem(KEY); }catch(e){}
-    state = {fields:{start:today()}, tasks:{}, custom:[], cover:{}, overnight:"", oncall:"", setting:"hospital", startAuto:true};
+    state = {fields:{start:today()}, tasks:{}, custom:[], cover:{}, overnight:"", oncall:"", covered:"", setting:"hospital", startAuto:true};
     FIELDS.forEach(f => $(f).value = state.fields[f] || "");
-    document.querySelectorAll('input[name="overnight"],input[name="oncall"]').forEach(r => r.checked=false);
+    document.querySelectorAll('input[name="overnight"],input[name="oncall"],input[name="covered"]').forEach(r => r.checked=false);
     openGroups = null; syncSetting(); renderTasks(); refresh(); status("Cleared.");
     window.scrollTo(0,0);
   });
